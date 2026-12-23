@@ -1,0 +1,39 @@
+name: Dispatch signed Windows release v1.0.4
+on:
+  push:
+    branches: ['release/dispatch-v1.0.4']
+    paths: ['.github/workflows/dispatch-windows-v1.0.4.yml']
+permissions:
+  contents: write
+  actions: write
+  statuses: read
+concurrency:
+  group: dispatch-windows-v1.0.4
+  cancel-in-progress: false
+jobs:
+  start-signed-release:
+    if: github.repository == 'zyz445038-maker/al-muhtaraz' && github.ref == 'refs/heads/release/dispatch-v1.0.4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_SHA: '2234ba2f628e7459c769f9712c11eddbe5a11fea'
+      RELEASE_TAG: 'v1.0.4'
+    steps:
+      - name: Verify production source, create immutable tag, dispatch existing signed pipeline
+        shell: bash
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
+          test "$current" = "$RELEASE_SHA"
+          version="$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$RELEASE_SHA" --jq '.content' | base64 --decode | jq -r '.version')"
+          test "v$version" = "$RELEASE_TAG"
+          status="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_SHA/status" --jq '.statuses[] | select(.context == "Vercel") | .state')"
+          test "$status" = "success"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing to overwrite or dispatch twice."
+            exit 1
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$RELEASE_SHA" --jq '.ref'
+          gh workflow run windows-release.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_TAG"
+          echo "Requested signed release workflow for $RELEASE_TAG at $RELEASE_SHA."
