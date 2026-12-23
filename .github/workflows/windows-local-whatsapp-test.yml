@@ -44,3 +44,19 @@ jobs:
       - run: npm run desktop:pack
       - run: npm run desktop:smoke -- --relocate
       - run: npm run desktop:smoke:crash
+
+  audit-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        directory: ['.', 'whatsapp-addon-server']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - name: Audit production dependency lockfile
+        working-directory: ${{ matrix.directory }}
+        run: npm audit --omit=dev --audit-level=critical
