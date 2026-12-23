@@ -60,3 +60,12 @@ jobs:
       - name: Audit production dependency lockfile
         working-directory: ${{ matrix.directory }}
         run: npm audit --omit=dev --audit-level=critical
+      - name: Generate compatible dependency update candidate
+        if: failure()
+        working-directory: ${{ matrix.directory }}
+        continue-on-error: true
+        run: npm audit fix --package-lock-only --ignore-scripts --audit-level=critical
+      - name: Print candidate lockfile diff for review
+        if: always()
+        working-directory: ${{ matrix.directory }}
+        run: git diff -- package.json package-lock.json

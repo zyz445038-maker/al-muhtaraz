@@ -103,6 +103,8 @@ const server = app.listen(PORT, desktopMode ? '127.0.0.1' : '0.0.0.0', async () 
   const address = server.address();
   if (desktopMode && address && typeof address !== 'string') {
     console.log('[desktop-whatsapp-ready] port=' + address.port);
+    const parent = (process as NodeJS.Process & { parentPort?: { postMessage: (message: unknown) => void } }).parentPort;
+    parent?.postMessage({ type: 'desktop-whatsapp-ready', port: address.port });
   }
   console.log(`=======================================================`);
   console.log(`🚀 [WhatsApp & Voice Server] Running on port ${PORT}`);

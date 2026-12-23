@@ -1,6 +1,9 @@
 // Electron utility processes enter through CommonJS; use asynchronous import for
 // the ESM-only WhatsApp engine, including dependencies with top-level await.
-import('./dist/server.js').catch((error) => {
+process.parentPort?.postMessage({ type: 'desktop-whatsapp-stage', stage: 'launcher-started' });
+import('./dist/server.js').then(() => {
+  process.parentPort?.postMessage({ type: 'desktop-whatsapp-stage', stage: 'module-loaded' });
+}).catch((error) => {
   // Fixed, non-sensitive categories only. Never print raw QR/session data.
   const allowed = new Set([
     'ERR_MODULE_NOT_FOUND', 'MODULE_NOT_FOUND', 'ERR_REQUIRE_ESM',
@@ -10,6 +13,7 @@ import('./dist/server.js').catch((error) => {
   const category = allowed.has(error?.code) ? error.code : 'STARTUP_ERROR';
   const knownModules = ['@whiskeysockets/baileys', 'whatsapp-rust-bridge', 'libsignal', 'sharp', 'dotenv', 'express', 'msedge-tts', 'pino', 'qrcode'];
   const dependency = knownModules.find(name => String(error?.message || '').includes(name)) || 'unknown';
-  console.error('[desktop-whatsapp-error] ' + category + ' ' + dependency);
-  process.exitCode = 1;
+  process.parentPort?.postMessage({ type: 'desktop-whatsapp-error', category, dependency });
+  process.stderr.write('[desktop-whatsapp-error] ' + category + ' ' + dependency + '\n', () => process.exit(1));
+  setTimeout(() => process.exit(1), 500).unref();
 });

@@ -30,8 +30,8 @@ test('Windows starts a private process with a random key and shuts it down witho
       assert.match(entry, /desktop-entry\.cjs$/);
       options = opts;
       setImmediate(() => {
-        child.stdout.write('[desktop-whatsapp-ready] port=31');
-        child.stdout.write('234\n');
+        child.emit('message', { type: 'desktop-whatsapp-stage', stage: 'launcher-started' });
+        child.emit('message', { type: 'desktop-whatsapp-ready', port: 31234 });
       });
       return child;
     }

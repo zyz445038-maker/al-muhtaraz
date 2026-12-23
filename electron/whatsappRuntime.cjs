@@ -27,6 +27,9 @@ async function startLocalWhatsApp({ utilityProcess, directory, sessionDir, env, 
   // Never copy add-on stdout/stderr into desktop logs: QR/session data is private.
   let safeDiagnostic = '';
   let diagnosticBuffer = '';
+  let stage = 'process-created';
+  const categories = new Set(['ERR_MODULE_NOT_FOUND', 'MODULE_NOT_FOUND', 'ERR_REQUIRE_ESM', 'ERR_REQUIRE_ASYNC_MODULE', 'ERR_DLOPEN_FAILED', 'ERR_INVALID_ARG_TYPE', 'ERR_UNKNOWN_FILE_EXTENSION', 'EACCES', 'EPERM', 'ENOENT', 'STARTUP_ERROR']);
+  const dependencies = new Set(['@whiskeysockets/baileys','whatsapp-rust-bridge','libsignal','sharp','dotenv','express','msedge-tts','pino','qrcode','unknown']);
   child.stderr?.on('data', (chunk) => {
     diagnosticBuffer = (diagnosticBuffer + chunk.toString()).slice(-1024);
     const match = diagnosticBuffer.match(/\[desktop-whatsapp-error\] (ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_REQUIRE_ESM|ERR_REQUIRE_ASYNC_MODULE|ERR_DLOPEN_FAILED|ERR_INVALID_ARG_TYPE|ERR_UNKNOWN_FILE_EXTENSION|EACCES|EPERM|ENOENT|STARTUP_ERROR) (@whiskeysockets\/baileys|whatsapp-rust-bridge|libsignal|sharp|dotenv|express|msedge-tts|pino|qrcode|unknown)\r?\n/);
@@ -37,22 +40,32 @@ async function startLocalWhatsApp({ utilityProcess, directory, sessionDir, env, 
   child.once('exit', (code) => { exitCode = code; });
   try {
     const port = await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => finish(new Error('Local WhatsApp readiness timed out.')), STARTUP_TIMEOUT_MS);
-      const onExit = (code) => finish(new Error('Local WhatsApp exited during startup (code ' + code + ').' + safeDiagnostic));
+      const timeout = setTimeout(() => finish(new Error('Local WhatsApp readiness timed out at ' + stage + '.' + safeDiagnostic)), STARTUP_TIMEOUT_MS);
+      const onExit = (code) => finish(new Error('Local WhatsApp exited during startup (code ' + code + ', stage ' + stage + ').' + safeDiagnostic));
       const onData = (chunk) => {
         output = (output + chunk.toString()).slice(-2048);
         const match = output.match(READY_MARKER);
         if (match && Number(match[1]) > 0 && Number(match[1]) <= 65535) finish(null, Number(match[1]));
       };
+      const onMessage = (message) => {
+        if (message?.type === 'desktop-whatsapp-stage' && ['launcher-started', 'module-loaded'].includes(message.stage)) stage = message.stage;
+        if (message?.type === 'desktop-whatsapp-error' && categories.has(message.category) && dependencies.has(message.dependency)) {
+          safeDiagnostic = ' [' + message.category + ': ' + message.dependency + ']';
+          finish(new Error('Local WhatsApp startup error at ' + stage + '.' + safeDiagnostic));
+        }
+        if (message?.type === 'desktop-whatsapp-ready' && Number.isInteger(message.port) && message.port > 0 && message.port <= 65535) finish(null, message.port);
+      };
       function finish(error, result) {
         clearTimeout(timeout);
         child.removeListener('exit', onExit);
+        child.removeListener('message', onMessage);
         child.stdout?.removeListener('data', onData);
         child.stdout?.on('data', () => {});
         if (error) reject(error);
         else resolve(result);
       }
       child.once('exit', onExit);
+      child.on('message', onMessage);
       child.stdout?.on('data', onData);
     });
     const url = 'http://127.0.0.1:' + port;
