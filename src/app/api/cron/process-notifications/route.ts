@@ -2,8 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabaseAdmin';
 import { logError, logEvent } from '@/lib/eventLogger';
-import { processPendingNotifications } from '@/lib/processPendingNotifications';
-import { normalizeWhatsAppPhone, sendWhatsAppText } from '@/lib/whatsappTextSender';
+import { normalizeWhatsAppPhone } from '@/lib/whatsappTextSender';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -252,67 +251,35 @@ async function handleProcess(request: Request) {
       }
     }
 
+    // GitHub Actions/Vercel only produces scheduled reminders. It must never
+    // send via Railway or compete with the Windows workers for delivery.
     const pendingResult = await adminSupabase
       .from('notification_logs')
-      .select('id, recipient_phone, recipient_name, recipient_role, contract_id, message_body')
+      .select('id', { count: 'exact', head: true })
       .eq('status', 'pending')
-      .lte('scheduled_for', now.toISOString())
-      .order('scheduled_for', { ascending: true })
-      .limit(25);
+      .lte('scheduled_for', now.toISOString());
 
     if (pendingResult.error) throw pendingResult.error;
 
-    const batch = await processPendingNotifications(
-      pendingResult.data || [],
-      autoSendEnabled,
-      async notification => sendWhatsAppText(
-        notification.recipient_phone,
-        notification.message_body,
-        `notification:${notification.id}`
-      ),
-      async (id, values) => {
-        const { data, error } = await adminSupabase
-          .from('notification_logs')
-          .update(values)
-          .eq('id', id)
-          .eq('status', 'pending')
-          .select('id')
-          .maybeSingle();
-
-        if (error) return { error: error.message };
-        if (!data) return { error: 'سجل الإشعار لم يعد pending أو لم يُعثر عليه.' };
-        return {};
-      }
-    );
-
-    if (batch.errors.length > 0) {
-      for (const message of batch.errors) {
-        logError('cron.notification.delivery', new Error(message));
-      }
-    }
-
-    logEvent('cron.notifications.processed', {
-      queuedCount,
-      sentCount: batch.sent_count,
-      failedCount: batch.failed_count,
-      pendingCount: batch.pending_count,
-      skippedCount: batch.skipped_count,
-      autoSendEnabled
+    logEvent('cron.notifications.queued', {
+      queuedCount, dueCount: pendingResult.count || 0, autoSendEnabled,
+      deliveryMode: 'desktop'
     });
 
     return NextResponse.json({
-      success: batch.errors.length === 0,
+      success: true,
+      delivery_mode: 'desktop',
       auto_send_enabled: autoSendEnabled,
       queued_count: queuedCount,
-      due_count: pendingResult.data?.length || 0,
-      sent_count: batch.sent_count,
-      failed_count: batch.failed_count,
-      pending_count: batch.pending_count,
-      skipped_count: batch.skipped_count,
+      due_count: pendingResult.count || 0,
+      sent_count: 0,
+      failed_count: 0,
+      pending_count: pendingResult.count || 0,
+      skipped_count: 0,
       warnings,
-      errors: batch.errors,
+      errors: [],
       timestamp: new Date().toISOString()
-    }, { status: batch.errors.length > 0 ? 500 : 200 });
+    });
   } catch (error) {
     logError('cron.process-notifications', error);
     return NextResponse.json({

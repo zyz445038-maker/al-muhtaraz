@@ -47,7 +47,7 @@ export async function sendWhatsAppAutomatically(
       || !('success' in data) || data.success !== true) {
       const error = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
         ? data.error
-        : `تعذر إرسال الرسالة عبر خدمة واتساب المركزية (HTTP ${response.status}).`;
+        : `تعذر إرسال الرسالة عبر خدمة واتساب المحلية (HTTP ${response.status}).`;
       const outcome = data && typeof data === 'object'
         && 'outcome' in data && isWhatsAppDeliveryOutcome(data.outcome)
         ? data.outcome
@@ -82,7 +82,7 @@ export async function sendWhatsAppAutomatically(
     return {
       success: false,
       outcome: requestStarted ? 'unknown' : 'failed',
-      error: error instanceof Error ? error.message : 'تعذر الاتصال بخدمة واتساب المركزية.',
+      error: error instanceof Error ? error.message : 'تعذر الاتصال بخدمة واتساب المحلية.',
       idempotencyKey,
       requestPayload: payload
     };

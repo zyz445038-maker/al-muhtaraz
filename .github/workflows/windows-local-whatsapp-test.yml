@@ -1,0 +1,46 @@
+name: Windows embedded WhatsApp test
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'electron/**'
+      - 'whatsapp-addon-server/**'
+      - 'scripts/**'
+      - 'src/app/api/whatsapp/**'
+      - 'src/app/api/cron/process-notifications/**'
+      - 'src/lib/whatsapp*.ts'
+      - 'src/lib/desktopNotificationDispatch.ts'
+      - 'src/components/WhatsApp*'
+      - 'src/app/layout.tsx'
+      - 'package.json'
+      - '.github/workflows/windows-local-whatsapp-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    # No production keys, Railway, or signing credentials are used.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://smoke.example.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: smoke-test-public-placeholder
+      NEXT_PUBLIC_STAFF_ADMIN_API_BASE_URL: https://smoke.example.invalid
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            whatsapp-addon-server/package-lock.json
+      - run: npm ci
+      - run: node --test scripts/whatsapp-desktop.test.cjs
+      - run: npm run desktop:pack
+      - run: npm run desktop:smoke -- --relocate
+      - run: npm run desktop:smoke:crash

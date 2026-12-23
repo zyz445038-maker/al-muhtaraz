@@ -59,6 +59,7 @@
     ],
     "files": [
       "electron/main.cjs",
+      "electron/whatsappRuntime.cjs",
       "electron/updateManifest.cjs",
       "electron/updatePublicKey.cjs",
       "package.json",
@@ -76,6 +77,19 @@
         "dir",
         "nsis"
       ]
-    }
+    },
+    "extraResources": [
+      {
+        "from": "whatsapp-addon-server",
+        "to": "whatsapp-addon-server",
+        "filter": [
+          "package.json",
+          "dist/**/*",
+          "node_modules/**/*",
+          "!**/.env*",
+          "!**/sessions/**"
+        ]
+      }
+    ]
   }
 }

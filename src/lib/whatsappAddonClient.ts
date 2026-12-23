@@ -13,7 +13,7 @@ export async function sendWhatsAppViaAddon(
 ): Promise<WhatsAppAddonSendResult> {
   const addon = await getWhatsAppAddonConfig();
   if (!addon) {
-    return { success: false, outcome: 'failed', error: 'خدمة واتساب المركزية غير مهيأة.' };
+    return { success: false, outcome: 'failed', error: 'خدمة واتساب المحلية غير متاحة. افتح نسخة Windows وأعد المحاولة.' };
   }
 
   const phone = payload.phone;
@@ -45,7 +45,7 @@ export async function sendWhatsAppViaAddon(
       const error = responseBody && typeof responseBody === 'object'
         && 'error' in responseBody && typeof responseBody.error === 'string'
         ? responseBody.error
-        : `تعذر الإرسال عبر خدمة واتساب المركزية (HTTP ${response.status}).`;
+        : `تعذر الإرسال عبر خدمة واتساب المحلية (HTTP ${response.status}).`;
       const responseOutcome = responseBody && typeof responseBody === 'object'
         && 'outcome' in responseBody && typeof responseBody.outcome === 'string'
         ? responseBody.outcome
@@ -73,8 +73,8 @@ export async function sendWhatsAppViaAddon(
       success: false,
       outcome: 'unknown',
       error: error instanceof Error
-        ? `تعذر تأكيد نتيجة الإرسال إلى خدمة واتساب المركزية: ${error.message}`
-        : 'تعذر تأكيد نتيجة الإرسال إلى خدمة واتساب المركزية.'
+        ? `تعذر تأكيد نتيجة الإرسال إلى خدمة واتساب المحلية: ${error.message}`
+        : 'تعذر تأكيد نتيجة الإرسال إلى خدمة واتساب المحلية.'
     };
   }
 }

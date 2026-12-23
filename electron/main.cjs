@@ -1,5 +1,5 @@
 const { app, BrowserWindow, dialog, session, utilityProcess } = require('electron');
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { createWriteStream } = require('node:fs');
 const { appendFile, mkdir, rm } = require('node:fs/promises');
@@ -8,6 +8,7 @@ const path = require('node:path');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { compareStableVersions, verifyUpdateManifest } = require('./updateManifest.cjs');
+const { startLocalWhatsApp, stopLocalWhatsApp } = require('./whatsappRuntime.cjs');
 
 const STARTUP_TIMEOUT_MS = 30000;
 const READINESS_REQUEST_TIMEOUT_MS = 2000;
@@ -24,6 +25,8 @@ const LOOPBACK_HOSTS = new Set([LOOPBACK_HOST, 'localhost', '[::1]']);
 const smokeTestMode = process.argv.includes('--smoke-test');
 const crashServerTestMode = process.argv.includes('--smoke-crash-server');
 let serverProcess;
+let whatsappRuntime;
+let shutdownInProgress = false;
 let serverIsRunning = false;
 let isQuitting = false;
 let allowQuit = false;
@@ -77,6 +80,11 @@ function getRuntimeEnvironment(port) {
     PORT: String(port),
     ARCHIVE_STORAGE_ROOT: archiveStorageRoot,
     ARCHIVE_DATABASE_PATH: archiveDatabasePath,
+    WHATSAPP_DESKTOP_MODE: '1',
+    ...(whatsappRuntime ? {
+      WHATSAPP_ADDON_URL: whatsappRuntime.url,
+      WHATSAPP_ADDON_API_KEY: whatsappRuntime.apiKey,
+    } : {}),
   };
 }
 
@@ -155,6 +163,33 @@ function waitForServer(port, child, getOutput) {
       + `Last readiness check: ${lastProbeFailure}\n${getOutput()}`,
     );
   })();
+}
+
+async function startWhatsApp() {
+  const directory = app.isPackaged
+    ? path.join(process.resourcesPath, 'whatsapp-addon-server')
+    : path.join(app.getAppPath(), 'whatsapp-addon-server');
+  const sessionDir = smokeTestMode
+    ? path.join(app.getPath('temp'), 'almuhtaraz-whatsapp-smoke-' + randomUUID())
+    : path.join(app.getPath('userData'), 'whatsapp', 'sessions');
+  try {
+    whatsappRuntime = await startLocalWhatsApp({
+      utilityProcess,
+      directory,
+      sessionDir,
+      env: getRuntimeEnvironment(0),
+      smokeTestMode,
+      log,
+    });
+    whatsappRuntime.child.once('exit', (code) => {
+      if (!isQuitting) log('Local WhatsApp service stopped (code ' + code + '). Restart the app to reconnect.');
+    });
+  } catch (error) {
+    log('Local WhatsApp could not start: ' + error.message);
+    if (smokeTestMode) throw error;
+    // Accounting must remain usable even if the WhatsApp engine is unavailable.
+    // The desktop runtime flag prevents falling back to the hosted service.
+  }
 }
 
 async function startServer() {
@@ -507,18 +542,32 @@ async function createWindow() {
 
 app.on('before-quit', (event) => {
   isQuitting = true;
-  if (!allowQuit && serverProcess && serverIsRunning) {
-    event.preventDefault();
-    const child = serverProcess;
-    child.once('exit', () => {
-      allowQuit = true;
-      app.quit();
-    });
-    child.kill();
-  }
+  if (allowQuit) return;
+  event.preventDefault();
+  if (shutdownInProgress) return;
+  shutdownInProgress = true;
+  void (async () => {
+    // Stop accepting local requests before stopping WhatsApp.
+    if (serverProcess && serverIsRunning) {
+      const child = serverProcess;
+      await new Promise((resolve) => {
+        child.once('exit', resolve);
+        child.kill();
+      });
+    }
+    await stopLocalWhatsApp(whatsappRuntime);
+  })().catch(() => log('A local runtime did not shut down cleanly.')).finally(() => {
+    allowQuit = true;
+    app.quit();
+  });
 });
 
-app.whenReady().then(async () => {
+// One instance per Windows user prevents concurrent writes to the session ledger.
+const hasInstanceLock = smokeTestMode || app.requestSingleInstanceLock();
+if (!hasInstanceLock) {
+  allowQuit = true;
+  app.quit();
+} else app.whenReady().then(async () => {
   const reportArgument = process.argv.find((argument) => argument.startsWith('--smoke-report='));
   logPath = reportArgument
     ? path.resolve(reportArgument.slice('--smoke-report='.length))
@@ -526,6 +575,7 @@ app.whenReady().then(async () => {
   await mkdir(path.dirname(logPath), { recursive: true });
   registerExternalRequestLog();
   try {
+    await startWhatsApp();
     await startServer();
     await createWindow();
   } catch (error) {
