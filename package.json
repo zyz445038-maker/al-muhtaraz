@@ -53,6 +53,7 @@
     "productName": "المحترز للحاويات",
     "asar": true,
     "npmRebuild": false,
+    "afterPack": "./scripts/package-whatsapp-runtime.cjs",
     "nodeGypRebuild": false,
     "asarUnpack": [
       ".next/standalone/**"
@@ -86,7 +87,6 @@
           "package.json",
           "desktop-entry.cjs",
           "dist/**/*",
-          "node_modules/**/*",
           "!**/.env*",
           "!**/sessions/**"
         ]

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
-const { mkdtemp, readFile, rm } = require('node:fs/promises');
+const { mkdtemp, readFile, rm, mkdir, writeFile, access } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { stripTypeScriptTypes } = require('node:module');
@@ -126,4 +126,26 @@ test('missing delivery confirmation stays blocked, including failure to save the
   const second = await dispatchClaimedNotification(claim, send, async () => true);
   assert.equal(second.state, 'already_claimed');
   assert.equal(sends, 1);
+});
+
+
+test('packaging copies the separately pruned WhatsApp dependencies and excludes sensitive env files', async () => {
+  const { copyWhatsAppDependencies } = require('./package-whatsapp-runtime.cjs');
+  const root = await mkdtemp(join(tmpdir(), 'wa-package-test-'));
+  const from = join(root, 'source');
+  const to = join(root, 'dest');
+  try {
+    for (const name of ['dotenv', 'express', '@whiskeysockets/baileys', 'qrcode', 'pino', 'msedge-tts', 'whatsapp-rust-bridge']) {
+      const dir = join(from, name);
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'package.json'), '{}');
+    }
+    await writeFile(join(from, 'dotenv', '.env'), 'synthetic-test-marker');
+    await copyWhatsAppDependencies(from, to);
+    await access(join(to, 'dotenv', 'package.json'));
+    await access(join(to, '@whiskeysockets', 'baileys', 'package.json'));
+    await assert.rejects(access(join(to, 'dotenv', '.env')), { code: 'ENOENT' });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
