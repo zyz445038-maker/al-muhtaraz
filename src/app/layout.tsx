@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import { ArchiveImportWorkerPoller } from '@/components/ArchiveImportWorkerPoller';
+import { WhatsAppDesktopWorkerPoller } from '@/components/WhatsAppDesktopWorkerPoller';
 import RollbarInitializer from '@/components/RollbarInitializer';
 
 export const metadata: Metadata = {
@@ -47,6 +48,7 @@ export default function RootLayout({
         <RollbarInitializer />
         <ServiceWorkerRegister />
         <ArchiveImportWorkerPoller />
+        <WhatsAppDesktopWorkerPoller />
         {children}
       </body>
     </html>

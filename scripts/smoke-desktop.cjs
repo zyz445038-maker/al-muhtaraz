@@ -5,6 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 
 const STARTUP_TIMEOUT_MS = 60000;
+const WHATSAPP_URL_PATTERN = /Local WhatsApp service is ready at (http:\/\/127\.0\.0\.1:\d+)\./;
 const LOOPBACK_URL_PATTERN = /Local Next\.js server is ready at (http:\/\/127\.0\.0\.1:\d+)\./;
 
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -26,7 +27,7 @@ async function waitForReady(child, reportPath) {
     if (report.includes('[smoke-test] fatal:')) {
       throw new Error(`The packaged app reported a startup failure:\n${report}`);
     }
-    if (LOOPBACK_URL_PATTERN.test(report) && report.includes('[smoke-test] window loaded')) {
+    if (WHATSAPP_URL_PATTERN.test(report) && LOOPBACK_URL_PATTERN.test(report) && report.includes('[smoke-test] window loaded')) {
       return report;
     }
     if (child.exitCode !== null) {
@@ -137,6 +138,12 @@ async function main() {
     const report = await waitForReady(child, reportPath);
     const match = report.match(LOOPBACK_URL_PATTERN);
     await verifyRuntime(match[1]);
+    const whatsappUrl = report.match(WHATSAPP_URL_PATTERN)[1];
+    const waHealth = await fetch(whatsappUrl + '/health', { signal: AbortSignal.timeout(3000) });
+    if (!waHealth.ok || (await waHealth.json()).status !== 'ok') throw new Error('Embedded WhatsApp health failed.');
+    const waDenied = await fetch(whatsappUrl + '/api/session/status', { signal: AbortSignal.timeout(3000) });
+    if (waDenied.status !== 401) throw new Error('Embedded WhatsApp session endpoint did not require an API key.');
+    console.log('PASS: WhatsApp add-on runs locally, is protected by a runtime API key, and does not pair during smoke tests.');
     console.log('PASS: packaged app started its local Next.js server on 127.0.0.1.');
     console.log('PASS: the Arabic UI and independent Node.js API are served locally.');
 
@@ -152,7 +159,13 @@ async function main() {
       if (!crashReport.includes('Local Next.js server exited unexpectedly')) {
         throw new Error(`The crash report did not identify the stopped server.\n${crashReport}`);
       }
-      console.log('PASS: a terminated Next.js server produces a clear app error and closes Electron.');
+      try {
+        await fetch(whatsappUrl + '/health', { signal: AbortSignal.timeout(1000) });
+        throw new Error('The WhatsApp service was still responding after the app exited.');
+      } catch (error) {
+        if (error.message.includes('still responding')) throw error;
+      }
+      console.log('PASS: a terminated Next.js server produces a clear app error and closes Electron and WhatsApp.');
       succeeded = true;
       return;
     }
@@ -173,7 +186,13 @@ async function main() {
     } catch (error) {
       if (error.message.includes('still responding')) throw error;
     }
-    console.log('PASS: the Electron app closed its local server cleanly.');
+    try {
+      await fetch(whatsappUrl + '/health', { signal: AbortSignal.timeout(1000) });
+      throw new Error('The local WhatsApp service was still responding after the app exited.');
+    } catch (error) {
+      if (error.message.includes('still responding')) throw error;
+    }
+    console.log('PASS: the Electron app closed its local Next.js and WhatsApp servers cleanly.');
     succeeded = true;
   } finally {
     if (child && child.exitCode === null) child.kill();
@@ -184,7 +203,7 @@ async function main() {
       if (report) console.error(`Smoke report (${reportPath}):\n${report}`);
     }
     if (relocatedDirectory) {
-      await fs.rm(relocatedDirectory, { recursive: true, force: true });
+      await fs.rm(relocatedDirectory, { recursive: true, force: true, maxRetries: 12, retryDelay: 250 });
     }
   }
 }

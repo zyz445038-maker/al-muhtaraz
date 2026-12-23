@@ -44,7 +44,7 @@ async function sendIdempotently(
   }
 
   const result = await sendWhatsAppMessage(options);
-  const responseBody = { ...result, provider: 'railway' };
+  const responseBody = { ...result, provider: process.env.WHATSAPP_DESKTOP_MODE === '1' ? 'desktop' : 'railway' };
   const storedResult = { statusCode: result.success ? 200 : 502, body: responseBody };
 
   if (result.outcome === 'retryable') {
@@ -98,6 +98,11 @@ messageRouter.post('/send-media', async (req: Request, res: Response) => {
         success: false,
         error: 'Phone number is required'
       });
+      return;
+    }
+
+    if (process.env.WHATSAPP_DESKTOP_MODE === '1' && options.mediaUrl) {
+      res.status(400).json({ success: false, outcome: 'failed', error: 'External media URLs are not supported on the local Windows service.' });
       return;
     }
 

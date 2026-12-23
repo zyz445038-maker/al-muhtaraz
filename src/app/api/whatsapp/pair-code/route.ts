@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getWhatsAppAddonConfig } from '@/lib/whatsappAddonConfig';
 import { authorizeWhatsAppRequest, isWhatsAppAuthorizationError } from '@/lib/whatsappApiAuth';
-import { proxyWhatsAppDesktopRequest } from '@/lib/whatsappDesktopProxy';
 import { normalizeSaudiMobileNumber } from '@/utils/saudiPhone';
 import { normalizeWhatsAppPairingCode } from '@/utils/whatsappPairing';
 
@@ -11,9 +10,6 @@ export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {
-    const proxyResponse = await proxyWhatsAppDesktopRequest(req, '/api/whatsapp/pair-code');
-    if (proxyResponse) return proxyResponse;
-
     const authorization = await authorizeWhatsAppRequest(req, true);
     if (isWhatsAppAuthorizationError(authorization)) return authorization;
 
@@ -32,7 +28,7 @@ export async function POST(req: NextRequest) {
     const addon = await getWhatsAppAddonConfig();
     if (!addon) {
       return NextResponse.json(
-        { success: false, error: 'خادم الواتساب غير مهيأ في إعدادات خلفية التطبيق.' },
+        { success: false, error: 'ربط واتساب متاح داخل نسخة Windows عند تشغيل الخدمة المحلية.' },
         { status: 503 }
       );
     }

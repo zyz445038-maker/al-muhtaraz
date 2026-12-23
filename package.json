@@ -1,6 +1,6 @@
 {
   "name": "al-muhtaraz-containers",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
@@ -53,12 +53,14 @@
     "productName": "المحترز للحاويات",
     "asar": true,
     "npmRebuild": false,
+    "afterPack": "./scripts/package-whatsapp-runtime.cjs",
     "nodeGypRebuild": false,
     "asarUnpack": [
       ".next/standalone/**"
     ],
     "files": [
       "electron/main.cjs",
+      "electron/whatsappRuntime.cjs",
       "electron/updateManifest.cjs",
       "electron/updatePublicKey.cjs",
       "package.json",
@@ -76,6 +78,19 @@
         "dir",
         "nsis"
       ]
-    }
+    },
+    "extraResources": [
+      {
+        "from": "whatsapp-addon-server",
+        "to": "whatsapp-addon-server",
+        "filter": [
+          "package.json",
+          "desktop-entry.cjs",
+          "dist/**/*",
+          "!**/.env*",
+          "!**/sessions/**"
+        ]
+      }
+    ]
   }
 }

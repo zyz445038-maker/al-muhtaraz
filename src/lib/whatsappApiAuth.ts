@@ -12,6 +12,12 @@ export async function authorizeWhatsAppRequest(
   const accessToken = authorizationHeader.startsWith('Bearer ')
     ? authorizationHeader.slice(7).trim()
     : undefined;
+  // All WhatsApp requests come from the authenticated application client.
+  // Require a bearer token instead of accepting a cross-site cookie-only
+  // request, in particular for device pairing/logout on localhost.
+  if (!accessToken) {
+    return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+  }
   const result = await getAuthenticatedProfile(accessToken);
 
   if (!result.ok) {

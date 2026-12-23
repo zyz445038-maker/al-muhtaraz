@@ -4,13 +4,9 @@ export const runtime = 'nodejs';
 import { NextResponse } from 'next/server';
 import { getWhatsAppAddonConfig } from '@/lib/whatsappAddonConfig';
 import { authorizeWhatsAppRequest, isWhatsAppAuthorizationError } from '@/lib/whatsappApiAuth';
-import { proxyWhatsAppDesktopRequest } from '@/lib/whatsappDesktopProxy';
 
 export async function GET(request: Request) {
   try {
-    const proxyResponse = await proxyWhatsAppDesktopRequest(request, '/api/whatsapp/status');
-    if (proxyResponse) return proxyResponse;
-
     const { searchParams } = new URL(request.url);
     const isLogout = searchParams.get('action') === 'logout';
     const authorization = await authorizeWhatsAppRequest(request, isLogout);
@@ -27,7 +23,7 @@ export async function GET(request: Request) {
         status: 'not_configured',
         mode: 'unavailable',
         state: 'disconnected',
-        message: 'خدمة واتساب المركزية غير مهيأة في إعدادات خلفية التطبيق.'
+        message: 'خدمة واتساب تعمل داخل نسخة Windows. افتح التطبيق على جهاز العميل وتحقق من تشغيل الخدمة.'
       }, { status: 503 });
     }
 

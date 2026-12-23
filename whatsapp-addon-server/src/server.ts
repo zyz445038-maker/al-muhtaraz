@@ -12,14 +12,15 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-const PORT = process.env.PORT || 5050;
+const desktopMode = process.env.WHATSAPP_DESKTOP_MODE === '1';
+const PORT = desktopMode ? 0 : Number(process.env.PORT || 5050);
 
 if (!process.env.API_KEY?.trim()) {
   throw new Error('API_KEY must be configured before starting the WhatsApp add-on server.');
 }
 
 // Enable CORS and JSON parsing
-app.use(cors());
+if (!desktopMode) app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
@@ -50,6 +51,7 @@ const VOICE_MAP: Record<string, string> = {
 };
 
 // 🎙️ High-Speed Cloud Neural Voice Endpoint (Free, 100% human authenticity, no API key required for fast audio preview)
+if (desktopMode) app.use('/api/voice', authenticateApiKey);
 app.get('/api/voice/neural-tts', async (req, res) => {
   try {
     const text = req.query.text as string;
@@ -97,7 +99,13 @@ app.use('/api/session', authenticateApiKey, sessionRouter);
 app.use('/api/messages', authenticateApiKey, messageRouter);
 
 // Start HTTP Server
-app.listen(PORT, async () => {
+const server = app.listen(PORT, desktopMode ? '127.0.0.1' : '0.0.0.0', async () => {
+  const address = server.address();
+  if (desktopMode && address && typeof address !== 'string') {
+    console.log('[desktop-whatsapp-ready] port=' + address.port);
+    const parent = (process as NodeJS.Process & { parentPort?: { postMessage: (message: unknown) => void } }).parentPort;
+    parent?.postMessage({ type: 'desktop-whatsapp-ready', port: address.port });
+  }
   console.log(`=======================================================`);
   console.log(`🚀 [WhatsApp & Voice Server] Running on port ${PORT}`);
   console.log(`🔑 [Auth] API Key Security: ${process.env.API_KEY ? 'ENABLED' : 'DISABLED'}`);
@@ -105,9 +113,24 @@ app.listen(PORT, async () => {
   console.log(`=======================================================`);
 
   // Auto-initialize session on startup (restores session if exists, or waits for QR scan)
+  if (process.env.WHATSAPP_START_SESSION === '0') return;
   try {
     await sessionManager.initSession();
   } catch (err) {
     console.error('Initial session start error:', err);
   }
 });
+
+// Internal endpoint is available only on the loopback-bound desktop runtime.
+if (desktopMode) {
+  app.post('/api/internal/shutdown', authenticateApiKey, async (_req, res) => {
+    try {
+      await sessionManager.shutdown();
+      res.json({ success: true });
+      server.close(() => process.exit(0));
+      server.closeIdleConnections?.();
+    } catch {
+      res.status(500).json({ success: false });
+    }
+  });
+}

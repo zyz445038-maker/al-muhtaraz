@@ -10,7 +10,7 @@ sessionRouter.get('/status', async (req: Request, res: Response) => {
     const status = sessionManager.getStatus();
 
     // If disconnected and not currently trying to connect, trigger background init
-    if (status.status === 'disconnected') {
+    if (status.status === 'disconnected' && process.env.WHATSAPP_START_SESSION !== '0') {
       sessionManager.initSession().catch(console.error);
     }
 

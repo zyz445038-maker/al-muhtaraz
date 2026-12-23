@@ -38,6 +38,8 @@ class SessionManager {
   private initializationPromise: Promise<WASocket> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempts = 0;
+  private shuttingDown = false;
+  private credentialWrites: Promise<void> = Promise.resolve();
 
   constructor() {
     const baseDir = process.env.SESSION_DIR?.trim() || './sessions';
@@ -74,6 +76,7 @@ class SessionManager {
   }
 
   public async initSession(force = false): Promise<WASocket> {
+    if (this.shuttingDown) throw new Error('WhatsApp service is shutting down.');
     if (this.socket && this.status !== 'disconnected' && !force) {
       return this.socket;
     }
@@ -113,11 +116,12 @@ class SessionManager {
       }));
 
       console.log(`📡 [Session Manager] Initializing Baileys for instance: ${this.instanceId}...`);
+      if (this.shuttingDown) throw new Error('WhatsApp service is shutting down.');
       const sock = makeWASocket({
         version,
         auth: state,
         logger: pino({ level: 'silent' }),
-        printQRInTerminal: true, // Also print to terminal for quick local viewing
+        printQRInTerminal: false, // QR is shown only through the authorized app UI
         browser: ['Al-Muhtaraz ERP Add-on', 'Chrome', '1.0.0'],
         connectTimeoutMs: 60000,
         defaultQueryTimeoutMs: 60000,
@@ -128,7 +132,7 @@ class SessionManager {
 
       // Save credentials whenever updated
       sock.ev.on('creds.update', () => {
-        void saveCreds().catch((error: unknown) => {
+        this.credentialWrites = this.credentialWrites.then(() => saveCreds()).catch((error: unknown) => {
           this.lastError = 'تعذر حفظ بيانات جلسة الواتساب على الخادم.';
           console.error('❌ [Session Manager] Could not persist WhatsApp credentials:', error);
         });
@@ -287,6 +291,19 @@ class SessionManager {
     }
   }
 
+  public async shutdown(): Promise<void> {
+    this.shuttingDown = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    const socket = this.socket;
+    this.socket = null;
+    if (socket) socket.end(undefined);
+    await this.credentialWrites;
+    // Do not call logout or delete files: restore this session on next launch.
+  }
+
   public async logout(): Promise<void> {
     try {
       if (this.reconnectTimer) {
@@ -307,6 +324,7 @@ class SessionManager {
           console.warn('Could not close the WhatsApp socket cleanly:', error);
         });
       }
+      await this.credentialWrites;
       this.clearSessionFiles();
       console.log(`🧹 [Session Manager] Successfully logged out and cleared session data for ${this.instanceId}`);
     } catch (error) {
