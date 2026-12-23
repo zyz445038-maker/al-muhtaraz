@@ -84,6 +84,7 @@
         "to": "whatsapp-addon-server",
         "filter": [
           "package.json",
+          "desktop-entry.cjs",
           "dist/**/*",
           "node_modules/**/*",
           "!**/.env*",

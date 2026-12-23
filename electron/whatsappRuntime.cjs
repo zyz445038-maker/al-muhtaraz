@@ -8,7 +8,7 @@ const STARTUP_TIMEOUT_MS = 20_000;
 async function startLocalWhatsApp({ utilityProcess, directory, sessionDir, env, smokeTestMode, log }) {
   await mkdir(sessionDir, { recursive: true });
   const apiKey = randomBytes(32).toString('hex');
-  const child = utilityProcess.fork(path.join(directory, 'dist', 'server.js'), [], {
+  const child = utilityProcess.fork(path.join(directory, 'desktop-entry.cjs'), [], {
     cwd: directory,
     env: {
       ...env,
@@ -25,14 +25,20 @@ async function startLocalWhatsApp({ utilityProcess, directory, sessionDir, env, 
 
   // The service binds port 0 itself; it reports the actual port once listening.
   // Never copy add-on stdout/stderr into desktop logs: QR/session data is private.
-  child.stderr?.on('data', () => {});
+  let safeDiagnostic = '';
+  let diagnosticBuffer = '';
+  child.stderr?.on('data', (chunk) => {
+    diagnosticBuffer = (diagnosticBuffer + chunk.toString()).slice(-1024);
+    const match = diagnosticBuffer.match(/\[desktop-whatsapp-error\] (ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_REQUIRE_ESM|ERR_REQUIRE_ASYNC_MODULE|ERR_DLOPEN_FAILED|ERR_INVALID_ARG_TYPE|ERR_UNKNOWN_FILE_EXTENSION|EACCES|EPERM|ENOENT|STARTUP_ERROR) (@whiskeysockets\/baileys|whatsapp-rust-bridge|libsignal|sharp|dotenv|express|msedge-tts|pino|qrcode|unknown)\r?\n/);
+    if (match) safeDiagnostic = ' [' + match[1] + ': ' + match[2] + ']';
+  });
   let output = '';
   let exitCode;
   child.once('exit', (code) => { exitCode = code; });
   try {
     const port = await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => finish(new Error('Local WhatsApp readiness timed out.')), STARTUP_TIMEOUT_MS);
-      const onExit = (code) => finish(new Error('Local WhatsApp exited during startup (code ' + code + ').'));
+      const onExit = (code) => finish(new Error('Local WhatsApp exited during startup (code ' + code + ').' + safeDiagnostic));
       const onData = (chunk) => {
         output = (output + chunk.toString()).slice(-2048);
         const match = output.match(READY_MARKER);

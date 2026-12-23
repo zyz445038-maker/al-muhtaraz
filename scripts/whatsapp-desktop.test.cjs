@@ -27,7 +27,7 @@ test('Windows starts a private process with a random key and shuts it down witho
   const calls = [];
   const utilityProcess = {
     fork(entry, args, opts) {
-      assert.match(entry, /dist[\\/]server\.js$/);
+      assert.match(entry, /desktop-entry\.cjs$/);
       options = opts;
       setImmediate(() => {
         child.stdout.write('[desktop-whatsapp-ready] port=31');

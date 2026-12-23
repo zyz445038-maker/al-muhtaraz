@@ -203,7 +203,7 @@ async function main() {
       if (report) console.error(`Smoke report (${reportPath}):\n${report}`);
     }
     if (relocatedDirectory) {
-      await fs.rm(relocatedDirectory, { recursive: true, force: true });
+      await fs.rm(relocatedDirectory, { recursive: true, force: true, maxRetries: 12, retryDelay: 250 });
     }
   }
 }
